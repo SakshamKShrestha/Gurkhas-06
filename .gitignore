@@ -9,3 +9,28 @@ cmake-build-*/
 .vs/
 *.user
 *.suo
+
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment variables and secret credentials
+.env
+.env.*
+!.env.example
+
+# Local SQLite database
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Log files
+*.log
