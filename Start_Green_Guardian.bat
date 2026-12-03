@@ -29,6 +29,15 @@ if not exist "build\sensor_simulator.exe" (
     exit /b 1
 )
 
+powershell -NoProfile -Command "if ((Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) -or (Get-Process sensor_simulator -ErrorAction SilentlyContinue)) {exit 1}"
+
+if errorlevel 1 (
+    echo Green Guardian or another service is already running.
+    echo Stop the existing application before restarting.
+    pause
+    exit /b 1
+)
+
 echo Starting Green Guardian backend...
 
 start "Green Guardian Backend" /min ".venv\Scripts\python.exe" -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
@@ -45,7 +54,7 @@ if errorlevel 1 (
 
 echo Starting sensor simulator...
 
-start "Green Guardian Simulator" /min ".venv\Scripts\python.exe" -c "from dotenv import load_dotenv; import subprocess; load_dotenv('.env'); subprocess.run([r'build\sensor_simulator.exe'])"
+start "Green Guardian Simulator" /min ".venv\Scripts\python.exe" -c "from dotenv import load_dotenv; import subprocess; load_dotenv('.env', override=True); subprocess.run([r'build\sensor_simulator.exe'])"
 
 echo Opening Green Guardian...
 

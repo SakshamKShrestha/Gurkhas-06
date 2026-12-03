@@ -4,6 +4,7 @@ from threading import RLock
 
 from dotenv import load_dotenv
 from supabase import create_client
+from supabase.client import ClientOptions
 
 from backend.config import ZONES
 from backend.database import (
@@ -33,7 +34,13 @@ def initialize_cloud():
             return False
 
         try:
-            supabase = create_client(url, key)
+            supabase = create_client(
+                url,
+                key,
+                options=ClientOptions(
+                    postgrest_client_timeout=5
+                )
+            )
 
             supabase.table("sensor_readings").select(
                 "id"
