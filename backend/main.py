@@ -270,16 +270,23 @@ async def process_drone_inspection(inspection_id: str, image_path: Path):
 
     try:
         await update_flight("TAKING_OFF", 10)
-        await asyncio.sleep(1.2)
+        await asyncio.sleep(2)
 
         await update_flight("TRAVELING_TO_ZONE", 30)
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(5)
 
         await update_flight("CAPTURING_IMAGE", 55)
-        await asyncio.sleep(1.2)
+
+        inspection["image_path"] = (
+            f"/dataset/{image_path.parent.name}/{image_path.name}"
+        )
+        save_inspection(inspection)
+
+        await asyncio.sleep(3)
 
         await update_flight("RETURNING_TO_BASE", 75)
-        await asyncio.sleep(1.5)
+
+        await asyncio.sleep(4)
 
         await update_flight("ANALYZING_IMAGE", 90)
         result = detector.inspect(image_path)
@@ -377,10 +384,8 @@ async def request_inspection(
         raise HTTPException(status_code=404, detail="Zone not found")
 
     if inspection["status"] == "REQUESTED":
+
         image_path = random.choice(candidates)
-        inspection["image_path"] = (
-            f"/dataset/{image_path.parent.name}/{image_path.name}"
-        )
         inspection["flight_status"] = "DRONE_READY"
         inspection["flight_progress"] = 0
         save_inspection(inspection)
