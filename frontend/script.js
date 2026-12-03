@@ -38,11 +38,20 @@ async function checkAPI() {
 }
 
 // Start a virtual drone inspection
-async function startInspection() {
+    async function startInspection() {
     const zone = zoneSelect.value;
     const flightStatus = document.getElementById("drone-flight-status");
     const flightProgress = document.getElementById("drone-flight-progress");
+// Clear previous inspection results
+    const previousImage = document.getElementById("captured-plant-image");
+    previousImage.removeAttribute("src");
+    previousImage.style.display = "none";
 
+    document.getElementById("detections").innerHTML = "";
+    document.getElementById("recommendations").innerHTML = "";
+    document.getElementById("inspection-id").textContent = "Waiting...";
+    document.getElementById("ai-status").textContent = "Waiting for analysis";
+    document.getElementById("inspection-status").textContent = "Preparing";
     inspectButton.disabled = true;
     inspectButton.textContent = "Drone Preparing...";
     formMessage.textContent = "Dispatching virtual drone to " + zone + "...";
