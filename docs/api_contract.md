@@ -1,460 +1,157 @@
-# Green Guardian - API Contract
+# Green Guardian API Contract
 
-## 1. Architecture
+Base URL: `http://127.0.0.1:8000` | JSON over HTTP | FastAPI application version 1.0.0
 
-- IoT simulation: C++
-- Communication: HTTP REST API / libcurl
-- Data format: JSON
-- Edge device: Laptop
-- Backend: Python FastAPI
-- Local database: SQLite
-- Cloud database: Supabase PostgreSQL
-- AI recognition: YOLO
-- Frontend: HTML, CSS, JavaScript
+## Access rules
 
-Base URL: http://127.0.0.1:8000
-Interactive API documentation: http://127.0.0.1:8000/docs
-
-## 2. Greenhouse Zones
-
-| Zone | Sensor ID | Initial Severity |
-|---|---|---|
-| ZONE_A | ESP32_001 | GREEN |
-| ZONE_B | ESP32_002 | YELLOW |
-| ZONE_C | ESP32_003 | RED |
-
-Each zone maintains independent environmental conditions.
-Sensor readings are generated approximately every 5 seconds.
-
-## 3. Sensor Data Format
-
-POST /api/sensors
-
-```json
-{
-    "sensor_id": "ESP32_001",
-    "zone_id": "ZONE_A",
-    "timestamp": "2026-12-02T05:00:00Z",
-    "temperature": 25,
-    "humidity": 60,
-    "soil_moisture": 50,
-    "leaf_wetness": 15,
-    "co2": 800
-}
-```
-
-All simulator timestamps use UTC.
-
-The backend validates incoming readings and rejects
-invalid data. Duplicate or older timestamps do not
-advance environmental recovery verification.
-
-## 4. Environmental Thresholds
-
-| Parameter | Minimum | Maximum |
-|---|---|---|
-| Temperature (C) | 18 | 30 |
-| Humidity (%) | 40 | 80 |
-| Soil Moisture (%) | 30 | 70 |
-| Leaf Wetness Index | 5 | 35 |
-| CO2 (ppm) | 400 | 1200 |
-
-These are configurable demonstration thresholds.
-Values equal to the boundaries are considered normal.
-
-Configuration file: backend/config.py
-
-## 5. Alert Severity
-
-- GREEN: 0 environmental issues
-- YELLOW: 1-2 environmental issues
-- RED: 3 or more environmental issues
-- UNKNOWN: No sensor reading available
-
-Repeated readings of the same environmental problem
-do not create duplicate active alerts.
-
-Each environmental parameter has its own alert.
-
-## 6. Alert Lifecycle
-
-OPEN -> ACKNOWLEDGED -> VERIFYING -> RESOLVED
-
-- OPEN: Environmental problem detected.
-- ACKNOWLEDGED: Farmer acknowledges the problem.
-- VERIFYING: Farmer requests corrective action.
-- RESOLVED: Three consecutive valid readings confirm
-  the affected parameter has returned to normal.
-
-Acknowledgment is optional before corrective action.
-
-Invalid, duplicate or older readings do not count
-toward recovery verification.
-
-Corrective action affects only the selected zone
-and environmental parameter.
-
-Environmental severity is calculated separately
-from the alert lifecycle.
-
-## 7. Complete API Endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | / | Backend status |
-| POST | /api/sensors | Submit sensor readings |
-| GET | /api/zones | Retrieve all zones |
-| GET | /api/zones/{zone_id} | Retrieve one zone |
-| GET | /api/alerts | Retrieve all alerts |
-| POST | /api/alerts/{id}/acknowledge | Acknowledge alert |
-| POST | /api/alerts/{id}/correct | Request corrective action |
-| GET | /api/zones/{zone_id}/control | Retrieve correction targets |
-| GET | /api/zones/{zone_id}/history | Retrieve historical readings |
-| POST | /api/zones/{zone_id}/inspect | Request drone inspection |
-| GET | /api/inspections | Retrieve all inspections |
-| GET | /api/inspections/{id} | Retrieve one inspection |
-| POST | /api/inspections/{id}/start | Begin processing |
-| POST | /api/inspections/{id}/complete | Submit AI results |
-| POST | /api/inspections/{id}/fail | Report inspection failure |
-
-## 8. Zone Response Example
-
-GET /api/zones/ZONE_B
-
-```json
-{
-    "sensor_id": "ESP32_002",
-    "zone_id": "ZONE_B",
-    "timestamp": "2026-12-02T05:00:00Z",
-    "temperature": 35,
-    "humidity": 60,
-    "soil_moisture": 50,
-    "leaf_wetness": 15,
-    "co2": 800,
-    "severity": "YELLOW",
-    "issue_count": 1,
-    "issues": [
-        {
-            "parameter": "temperature",
-            "value": 35,
-            "condition": "HIGH",
-            "message": "temperature is above normal range"
-        }
-    ]
-}
-```
-
-GET /api/zones returns an array containing all three zones.
-
-When no reading exists, a zone returns its zone_id
-and severity UNKNOWN.
-
-## 9. Alert Response Example
-
-GET /api/alerts
-
-Returns an array of alert records.
-
-```json
-{
-    "id": "generated-alert-uuid",
-    "zone_id": "ZONE_B",
-    "parameter": "temperature",
-    "condition": "HIGH",
-    "message": "temperature is above normal range",
-    "value": 35,
-    "severity": "YELLOW",
-    "status": "OPEN",
-    "created_at": "2026-12-02T05:00:00Z",
-    "updated_at": "2026-12-02T05:00:00Z",
-    "resolved_at": null,
-    "normal_readings": 0,
-    "last_reading_timestamp": "2026-12-02T05:00:00Z"
-}
-```
-
-The dashboard must use the actual alert ID returned
-by the backend when acknowledging or correcting alerts.
-
-Acknowledgment and correction requests do not require
-a JSON request body.
-
-## 10. Simulator Control
-
-GET /api/zones/ZONE_B/control
-
-Example response:
-
-```json
-{
-    "zone_id": "ZONE_B",
-    "corrections": {
-        "temperature": 24
-    }
-}
-```
-
-The simulator retrieves correction targets before
-generating updated environmental readings.
-
-Correction targets are persisted in SQLite.
-
-## 11. Drone Inspection Workflow
-
-1. Farmer selects an affected greenhouse zone.
-2. Dashboard sends POST /api/zones/{zone_id}/inspect.
-3. Backend returns an inspection ID and REQUESTED status.
-4. AG's drone controller retrieves the inspection.
-5. Drone controller calls POST /api/inspections/{id}/start.
-6. Simulated drone retrieves a prepared plant image.
-7. YOLO performs actual image inference.
-8. AI generates detection results and recommendations.
-9. Drone controller submits the results using
-   POST /api/inspections/{id}/complete.
-10. Backend stores results in SQLite and synchronizes
-    them to Supabase.
-11. Dashboard retrieves and displays the inspection.
-
-Inspection statuses:
-
-- REQUESTED
-- PROCESSING
-- COMPLETED
-- FAILED
-
-The backend prevents duplicate active inspections
-for the same zone.
-
-Completing a drone inspection does not automatically
-resolve an environmental alert.
-
-The drone controller and actual YOLO inference
-must be implemented by AG.
-
-## 12. AI Inspection Result Format
-
-POST /api/inspections/{id}/complete
-
-Content-Type: application/json
-
-```json
-{
-    "image_path": "images/zone_c.jpg",
-    "detections": [
-        {
-            "label": "Leaf disease",
-            "confidence": 0.92
-        }
-    ],
-    "recommendations": [
-        "Inspect affected leaves",
-        "Improve greenhouse ventilation"
-    ]
-}
-```
-
-This is an example payload, not an actual AI result.
-
-Confidence must be between 0 and 1.
-
-The dashboard can convert confidence into a percentage.
-
-The image_path must reference an image accessible
-to the frontend. AG is responsible for providing
-the image and making it available to the dashboard.
-
-The backend stores the image reference, not the
-image file itself.
-
-## 13. Dashboard Integration Guide (AG)
-
-API base URL:
-
-```javascript
-const API_URL = "http://127.0.0.1:8000";
-```
-
-Retrieve greenhouse zones:
-
-```javascript
-const response = await fetch(`${API_URL}/api/zones`);
-const zones = await response.json();
-```
-
-Retrieve alerts:
-
-```javascript
-const response = await fetch(`${API_URL}/api/alerts`);
-const alerts = await response.json();
-```
-
-Request drone inspection:
-
-```javascript
-const response = await fetch(
-    `${API_URL}/api/zones/ZONE_C/inspect`,
-    { method: "POST" }
-);
-
-const inspection = await response.json();
-```
-
-Request corrective action:
-
-```javascript
-await fetch(
-    `${API_URL}/api/alerts/${alertId}/correct`,
-    { method: "POST" }
-);
-```
-
-Recommended dashboard refresh interval: 5 seconds.
-
-History example:
-
-GET /api/zones/ZONE_A/history?limit=100
-
-The history endpoint returns newest readings first.
-The supported limit range is 1-1000.
-
-Supported local frontend ports:
-
-- 5500
-- 3000
-- 5173
-
-Both localhost and 127.0.0.1 are permitted.
-
-The dashboard should run through a local HTTP server,
-not by directly opening an HTML file.
-
-The frontend communicates with FastAPI, not directly
-with Supabase using the backend secret key.
-
-The backend currently binds to the local computer.
-Running components across separate computers requires
-additional network configuration.
-
-## 14. Database Architecture
-
-SQLite is the primary local storage system.
-
-Local database:
-
-backend/green_guardian.db
-
-Local tables:
-
-- sensor_readings
-- alerts
-- controls
-- inspections
-
-Supabase cloud tables:
-
-- sensor_readings
-- alerts
-- inspections
-
-Incoming readings are stored locally before
-cloud synchronization.
-
-The synchronization worker periodically attempts
-to upload local records to Supabase, with a
-60-second interval between synchronization cycles.
-
-Unique identifiers and upserts prevent duplicate
-cloud records.
-
-Cloud credentials are stored in the private .env file.
-
-Never expose the Supabase secret key in frontend
-JavaScript, screenshots, or GitHub.
-
-## 15. Error Handling
-
-| HTTP Status | Meaning |
+| Client | Credential |
 |---|---|
-| 200 | Successful request |
-| 404 | Zone, alert or inspection not found |
-| 409 | Invalid inspection state transition |
-| 422 | Invalid request data |
+| Farmer | `Authorization: Bearer <Supabase access token>` |
+| Simulator | `X-Simulator-Key: <private device token>` |
+| Public | Health/config endpoints and static frontend/sample images |
 
-The frontend should check response.ok before
-processing successful API responses.
+The backend verifies farmer tokens against Supabase `/auth/v1/user` with a five-second timeout. Missing/invalid credentials produce 401; unavailable authentication service produces 503. Device access is limited to sensor submission and zone control retrieval. Farmer accounts share the same greenhouse. Static assets and generated API documentation are not protected by the API middleware; this is not a multi-tenant authorization system.
 
-## 16. Team Responsibilities
+Obtain a farmer session using the login UI. The frontend uses `GGAuth.api()` to attach the token. Do not paste actual tokens in documentation or source code. Examples below use illustrative values, not captured credentials.
 
-### SKS - IoT, Edge and Backend
+## Endpoint reference
 
-- C++ sensor simulation
-- Three-zone environmental states
-- Two-way HTTP communication
-- FastAPI backend
-- Environmental validation
-- Risk detection and severity calculation
-- Alert management
-- Corrective action and recovery
-- SQLite database
-- Supabase integration
-- Cloud synchronization
-- Drone inspection API
-- Backend testing and documentation
+| Method and path | Access | Request | Success response |
+|---|---|---|---|
+| GET `/` | Public | None | Dashboard HTML (client checks session) |
+| GET `/login.html` | Public | None | Login HTML |
+| GET `/api/health` | Public | None | Status, AI status, database description |
+| GET `/api/auth/config` | Public | None | Supabase URL and publishable key only |
+| POST `/api/sensors` | Simulator | Sensor JSON | Reading plus analysis |
+| GET `/api/zones` | Farmer | None | Array of three zone snapshots |
+| GET `/api/zones/{zone_id}` | Farmer | None | One zone snapshot |
+| GET `/api/zones/{zone_id}/control` | Farmer or simulator | None | Zone correction map |
+| GET `/api/zones/{zone_id}/history` | Farmer | `limit` query, default 100, range 1–1000 | Reading array, newest first |
+| GET `/api/alerts` | Farmer | None | Alert array |
+| POST `/api/alerts/{alert_id}/acknowledge` | Farmer | None | Alert object |
+| POST `/api/alerts/{alert_id}/correct` | Farmer | None | Alert object |
+| GET `/api/images` | Farmer | None | Object containing `images` array |
+| POST `/api/zones/{zone_id}/inspect` | Farmer | None | Inspection object and `inspection_id` alias |
+| GET `/api/inspections` | Farmer | None | Inspection array |
+| GET `/api/inspections/{inspection_id}` | Farmer | None | Inspection object |
+| POST `/api/inspections/{inspection_id}/start` | Farmer | None | Inspection object |
+| POST `/api/inspections/{inspection_id}/complete` | Farmer | Inspection result JSON | Inspection object |
+| POST `/api/inspections/{inspection_id}/fail` | Farmer | None | Inspection object |
 
-### AG - Drone, AI and Frontend
+The normal dashboard uses `/inspect` to initiate the automatic flight; the last three manual lifecycle endpoints are retained API operations, not necessary for the farmer workflow. Interactive API reference: `/docs`; schema: `/openapi.json`. Middleware-based auth may not be represented in the generated OpenAPI security definitions.
 
-- Simulated drone controller
-- Plant image dataset
-- YOLO integration
-- Actual AI image inference
-- Recommended actions
-- Farmer dashboard
-- Dashboard controls
-- Inspection result visualization
-- Frontend API integration
-- Image accessibility and display
+## Sensor payload and analysis
 
-### Shared Responsibilities
+Valid zone IDs are `ZONE_A`, `ZONE_B`, `ZONE_C`. Required sensor payload:
 
-- System integration
-- End-to-end testing
-- Documentation
-- GitHub collaboration
-- Trello management
-- Final presentation and demonstration
+```json
+{
+  "sensor_id": "ESP32_002",
+  "zone_id": "ZONE_B",
+  "timestamp": "2026-12-03T10:09:23Z",
+  "temperature": 35.0,
+  "humidity": 60.0,
+  "soil_moisture": 50.8,
+  "leaf_wetness": 15.0,
+  "co2": 793.0
+}
+```
 
-## 17. Implementation and Testing Status
+| Field | Validation / units | Normal demo range (inclusive) |
+|---|---|---|
+| sensor_id | Nonempty string | — |
+| zone_id | Three allowed literals | — |
+| timestamp | Timezone-aware ISO 8601 | — |
+| temperature | −50 to 100 °C | 18–30 |
+| humidity | 0–100% | 40–80 |
+| soil_moisture | 0–100% | 30–70 |
+| leaf_wetness | 0–100 simulated index | 5–35 |
+| co2 | Finite nonnegative ppm | 400–1200 |
 
-Verified:
+Response retains the sensor fields and adds:
 
-- Three-zone sensor generation
-- Automatic HTTP communication
-- Environmental severity calculation
-- Duplicate alert prevention
-- Alert acknowledgment
-- Corrective action and automatic recovery
-- SQLite sensor history persistence
-- Supabase sensor and alert storage
-- Drone inspection API with mock AI results
-- Supabase inspection storage
-- Dashboard CORS configuration
-- Periodic cloud synchronization
+```json
+{
+  "severity": "YELLOW",
+  "issue_count": 1,
+  "issues": [{"parameter":"temperature","value":35.0,"condition":"HIGH","message":"temperature is above normal range"}]
+}
+```
 
-Remaining verification:
+The snippet shows added fields only. Severity: GREEN = 0 issues, YELLOW = 1–2, RED = 3 or more. A zone with no readings returns `{"zone_id":"ZONE_A","severity":"UNKNOWN"}`. Older or equal per-zone timestamps return the previous snapshot without another update. History returns raw enriched readings; timestamp order is newest first.
 
-- Automatic cloud reconnection after internet outage
-- Complete alert, control and inspection restart tests
-- Integration with AG's actual dashboard
-- Integration with actual YOLO inference
-- Full end-to-end system testing
+## Alerts and corrective feedback
 
-## 18. Current Limitations
+Alert object example (illustrative):
 
-- Sensors and drone movement are simulated.
-- Environmental thresholds are for demonstration.
-- Corrective actions modify simulated conditions.
-- AI results require AG's actual YOLO implementation.
-- Cloud synchronization is designed for a small
-  demonstration database.
-- The local API is intended for a trusted development
-  environment and does not implement user authentication.
+```json
+{
+  "id":"431d77e7-52fd-493a-bd90-d2f6079f27a5",
+  "zone_id":"ZONE_B",
+  "parameter":"temperature",
+  "condition":"HIGH",
+  "message":"temperature is above normal range",
+  "value":35.0,
+  "severity":"YELLOW",
+  "status":"OPEN",
+  "created_at":"2026-12-03T10:09:23+00:00",
+  "updated_at":"2026-12-03T10:09:23+00:00",
+  "resolved_at":null,
+  "normal_readings":0,
+  "last_reading_timestamp":"2026-12-03T10:09:23+00:00"
+}
+```
+
+`OPEN → ACKNOWLEDGED → VERIFYING → RESOLVED`. Correction can also move directly from OPEN to VERIFYING. Acknowledgment does not change a reading. Correct requests set the midpoint of the selected parameter's normal range as a local target. Three consecutive distinct normal readings while verifying resolve the alert. An abnormal reading resets the recovery count. A resolved alert remains historical and another abnormal event may create a new alert.
+
+Control response:
+
+```json
+{"zone_id":"ZONE_B","corrections":{"temperature":24.0}}
+```
+
+No saved targets means an empty `corrections` object. Targets are persistent and zone-specific. They simulate environmental recovery, not disease treatment.
+
+## Drone and AI inspection
+
+`POST /api/zones/ZONE_C/inspect` has no required JSON body. The backend selects a prepared image from healthy/diseased folders and schedules virtual flight and analysis. Poll the returned inspection ID via GET. Duplicate active inspections are checked per zone; concurrent dispatch is not fully protected.
+
+Inspection object fields: `id` (UUID), `zone_id`, `status` (`REQUESTED`, `PROCESSING`, `COMPLETED`, `FAILED`), `image_path` (nullable), `detections` (array), `recommendations` (array), `created_at`, `completed_at` (nullable), and optional `flight_status`, `flight_progress`, `ai_status`. The POST dispatch response adds `inspection_id` as an alias for `id`.
+
+Flight stages: DRONE_READY (0), TAKING_OFF (10), TRAVELING_TO_ZONE (30), CAPTURING_IMAGE (55), RETURNING_TO_BASE (75), ANALYZING_IMAGE (90), COMPLETED (100); FAILED is possible. Progress is simulated. Images become available during capture and are served under `/dataset/`.
+
+Illustrative completion payload (also the request schema of the retained manual `/complete` endpoint):
+
+```json
+{
+  "image_path":"/dataset/diseased/early_blight_test.jpg",
+  "detections":[{"label":"leaf spot","confidence":0.95}],
+  "recommendations":["Possible leaf spot detected. Inspect nearby plants and monitor leaf condition."]
+}
+```
+
+The filename and prediction pairing above is illustrative, not an assertion about that particular image. Confidence is between 0 and 1. Empty detections can be a valid inference result. AI unavailable must not be interpreted as healthy; inspect `ai_status` separately from flight completion.
+
+`GET /api/images` returns `{"images":[{"filename":"healthy_test.jpg","category":"healthy"}]}` (example subset).
+
+## Errors and verification
+
+| HTTP status | Meaning |
+|---|---|
+| 200 | Successful operation (including accepted asynchronous dispatch) |
+| 401 | Missing or invalid farmer/device credentials |
+| 404 | Unknown zone, alert or inspection |
+| 409 | Invalid manual inspection lifecycle transition |
+| 422 | Invalid body or query parameter |
+| 503 | Authentication unavailable or no prepared drone images |
+
+Typical error: `{"detail":"Please sign in to continue"}`.
+
+From PowerShell, with the application running:
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/api/zones
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+```
+
+Expected: 401 for the first request; health information for the second. Health is a basic application check, not proof of current cloud synchronization or live sensors. Use the authenticated dashboard for normal farmer operations.
