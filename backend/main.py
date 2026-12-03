@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import asyncio
 import random
 from contextlib import asynccontextmanager, suppress
@@ -42,6 +42,11 @@ from backend.cloud_sync import (
 )
 
 from backend.sync_worker import periodic_cloud_sync
+from backend.auth import (
+    authentication_middleware,
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+)
 
 from backend.database import save_inspection
 from drone_ai.plant_detector import detector
@@ -105,6 +110,8 @@ app = FastAPI(
 )
 
 
+app.middleware("http")(authentication_middleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -124,6 +131,14 @@ app.add_middleware(
 @app.get("/")
 async def home():
     return FileResponse(PROJECT_ROOT / "frontend" / "index.html")
+
+
+@app.get("/api/auth/config")
+async def auth_config():
+    return {
+        "supabase_url": SUPABASE_URL,
+        "supabase_publishable_key": SUPABASE_PUBLISHABLE_KEY
+    }
 
 
 @app.post("/api/sensors")
@@ -511,3 +526,4 @@ app.mount("/dataset", StaticFiles(directory=str(DATASET_DIR)), name="dataset")
 
 
 app.mount('/', StaticFiles(directory=str(PROJECT_ROOT / 'frontend')), name='frontend')
+
