@@ -1,0 +1,221 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Green Guardian - Smart Agriculture Monitoring and Plant Health System">
+    <title>Green Guardian | Smart Agriculture</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="app-container">
+
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">🌱</div>
+                <div>
+                    <h2>Green Guardian</h2>
+                    <span>SMART AGRICULTURE</span>
+                </div>
+            </div>
+
+            <nav class="navigation">
+                <p class="nav-heading">MAIN MENU</p>
+                <a href="#overview" class="nav-link active">▦ Overview</a>
+                <a href="#sensors" class="nav-link">◉ Sensor Monitoring</a>
+                <a href="#alerts" class="nav-link">⚠ Alerts</a>
+                <a href="#drone" class="nav-link">✈ Drone AI Inspection</a>
+
+                <p class="nav-heading">SYSTEM</p>
+                <a href="#about" class="nav-link">ⓘ About Project</a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <span class="status-dot"></span>
+                Drone API connection: <strong id="connection-status">Checking...</strong>
+            </div>
+        </aside>
+
+        <main class="main-content">
+
+            <header class="topbar">
+                <div>
+                    <p class="breadcrumb">Green Guardian / Dashboard</p>
+                    <h1>Smart Agriculture Dashboard</h1>
+                </div>
+                <div class="topbar-right">
+                    <span class="system-label">PROJECT MONITORING</span>
+                </div>
+            </header>
+
+            <section id="overview" class="section">
+                <div class="welcome">
+                    <div>
+                        <h2>Welcome to Green Guardian</h2>
+                        <p>Monitor environmental conditions and inspect plant health using drone-based AI technology.</p>
+                    </div>
+                    <div class="welcome-icon">🌿</div>
+                </div>
+
+                <div class="section-heading">
+                    <div>
+                        <h2>System Overview</h2>
+                        <p>Live system information will appear here as backend services are integrated.</p>
+                    </div>
+                </div>
+
+                <div class="overview-grid">
+                    <article class="overview-card">
+                        <div class="card-icon">🌡️</div>
+                        <p>Environmental Sensors</p>
+                        <h3 id="sensor-summary">Awaiting connection</h3>
+                        <span>Sensor backend integration pending</span>
+                    </article>
+
+                    <article class="overview-card">
+                        <div class="card-icon">⚠️</div>
+                        <p>Active Alerts</p>
+                        <h3 id="alert-summary">Awaiting connection</h3>
+                        <span>Alert backend integration pending</span>
+                    </article>
+
+                    <article class="overview-card">
+                        <div class="card-icon">✈️</div>
+                        <p>Drone AI Service</p>
+                        <h3 id="drone-summary">Checking...</h3>
+                        <span id="drone-detail">Connecting to inspection API</span>
+                    </article>
+                </div>
+            </section>
+
+            <section id="sensors" class="section content-panel">
+                <div class="section-heading">
+                    <div>
+                        <h2>Sensor Monitoring</h2>
+                        <p>Environmental readings from the agricultural zones.</p>
+                    </div>
+                </div>
+                <div class="placeholder">
+                    <div class="placeholder-icon">📡</div>
+                    <h3>Sensor Integration</h3>
+                    <p>Sensor readings will be displayed here when the IoT backend is connected.</p>
+                </div>
+            </section>
+
+            <section id="alerts" class="section content-panel">
+                <div class="section-heading">
+                    <div>
+                        <h2>Alert Management</h2>
+                        <p>Monitor environmental risks and system alerts.</p>
+                    </div>
+                </div>
+                <div class="placeholder">
+                    <div class="placeholder-icon">🔔</div>
+                    <h3>Alert Integration</h3>
+                    <p>Live alerts and their severity levels will appear here when the backend is connected.</p>
+                </div>
+            </section>
+
+            <section id="drone" class="section content-panel">
+                <div class="section-heading">
+                    <div>
+                        <h2>Drone AI Plant Inspection</h2>
+                        <p>Choose an agricultural zone and plant image to request an inspection.</p>
+                    </div>
+                    <span class="feature-tag">DRONE MODULE</span>
+                </div>
+
+                <div class="inspection-layout">
+
+                    <div class="inspection-form">
+                        <h3>Start New Inspection</h3>
+
+                        <label for="zone-select">Select Agricultural Zone</label>
+                        <select id="zone-select">
+                            <option value="ZONE_A">Zone A</option>
+                            <option value="ZONE_B">Zone B</option>
+                            <option value="ZONE_C">Zone C</option>
+                        </select>
+
+                        <div id="drone-flight-status" class="form-message" aria-live="polite">Drone ready at base.</div>
+<div id="drone-flight-progress" class="form-message">Flight progress: 0%</div>
+<button id="inspect-button" type="button">
+                            Start Drone Inspection
+                        </button>
+
+                        <p id="form-message" class="form-message" aria-live="polite"></p>
+                    </div>
+
+                    <div class="inspection-results">
+                        <h3>Inspection Results</h3>
+
+                        <div class="result-item">
+                            <span>Inspection Status</span>
+                            <strong id="inspection-status">Not started</strong>
+                        </div>
+
+                        <div class="result-item">
+                            <span>Inspection ID</span>
+                            <strong id="inspection-id">—</strong>
+                        </div>
+
+                        <div class="result-item">
+                            <span>Selected Zone</span>
+                            <strong id="result-zone">—</strong>
+                        </div>
+
+                        <div class="result-item">
+                            <span>AI Model Status</span>
+                            <strong id="ai-status">Not checked</strong>
+                        </div>
+
+                        <div class="result-section">
+                            <h4>Drone Captured Image</h4>
+                            <img id="captured-plant-image" src="" alt="Plant image captured by virtual drone" style="display:none; width:100%; max-width:360px; border-radius:12px; margin:10px 0;">
+                        </div>
+
+                        <div class="result-section">
+                            <h4>Plant Detections</h4>
+                            <div id="detections">
+                                <p>No inspection results yet.</p>
+                            </div>
+                        </div>
+
+                        <div class="result-section">
+                            <h4>Recommendations</h4>
+                            <ul id="recommendations">
+                                <li>Start an inspection to view recommendations.</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <section id="about" class="section content-panel">
+                <div class="section-heading">
+                    <div>
+                        <h2>About Green Guardian</h2>
+                        <p>Smart agriculture monitoring and plant health management.</p>
+                    </div>
+                </div>
+                <p class="about-text">
+                    Green Guardian combines IoT sensor monitoring, environmental
+                    risk detection, and drone-based plant inspection to support
+                    smarter agricultural management.
+                </p>
+            </section>
+
+            <footer class="footer">
+                <p>Green Guardian | CSCE 4930 Senior Design Project</p>
+                <p>Smart Agriculture Monitoring System</p>
+            </footer>
+
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
