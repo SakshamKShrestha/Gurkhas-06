@@ -1,318 +1,36 @@
-﻿
-const API_BASE = "";
-
-const zoneSelect = document.getElementById("zone-select");
-const inspectButton = document.getElementById("inspect-button");
-const formMessage = document.getElementById("form-message");
-
-let pollingTimer = null;
-
-// Check API health
-async function checkAPI() {
-    const connection = document.getElementById("connection-status");
-    const droneSummary = document.getElementById("drone-summary");
-    const droneDetail = document.getElementById("drone-detail");
-
-    try {
-        const response = await fetch(`${API_BASE}/api/health`);
-
-        if (!response.ok) {
-            throw new Error("API unavailable");
-        }
-
-        const data = await response.json();
-
-        connection.textContent = "Connected";
-        connection.style.color = "#70d99b";
-
-        droneSummary.textContent = "Online";
-        droneDetail.textContent = `AI: ${data.ai_status}`;
-
-    } catch (error) {
-        connection.textContent = "Disconnected";
-        connection.style.color = "#ff9b8e";
-
-        droneSummary.textContent = "Offline";
-        droneDetail.textContent = "Could not connect to Drone API";
-    }
-}
-
-// Start a virtual drone inspection
-    async function startInspection() {
-    const zone = zoneSelect.value;
-    const flightStatus = document.getElementById("drone-flight-status");
-    const flightProgress = document.getElementById("drone-flight-progress");
-// Clear previous inspection results
-    const previousImage = document.getElementById("captured-plant-image");
-    previousImage.removeAttribute("src");
-    previousImage.style.display = "none";
-
-    document.getElementById("detections").innerHTML = "";
-    document.getElementById("recommendations").innerHTML = "";
-    document.getElementById("inspection-id").textContent = "Waiting...";
-    document.getElementById("ai-status").textContent = "Waiting for analysis";
-    document.getElementById("inspection-status").textContent = "Preparing";
-    inspectButton.disabled = true;
-    inspectButton.textContent = "Drone Preparing...";
-    formMessage.textContent = "Dispatching virtual drone to " + zone + "...";
-    flightStatus.textContent = "Drone ready for takeoff.";
-    flightProgress.textContent = "Flight progress: 0%";
-
-    clearInterval(pollingTimer);
-
-    try {
-        const response = await fetch(
-            `${API_BASE}/api/zones/${zone}/inspect`,
-            { method: "POST" }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.detail || "Inspection request failed.");
-        }
-
-        document.getElementById("inspection-id").textContent =
-            data.inspection_id;
-
-        document.getElementById("result-zone").textContent =
-            data.zone_id;
-
-        document.getElementById("inspection-status").textContent =
-            data.status;
-
-        document.getElementById("ai-status").textContent =
-            data.ai_status || "Waiting for analysis";
-
-        const capturedImage = document.getElementById("captured-plant-image");
-        if (data.image_path) {
-            capturedImage.src = data.image_path;
-            capturedImage.style.display = "block";
-        }
-
-        formMessage.textContent =
-            "Virtual drone inspection started successfully.";
-
-        await getInspection(data.inspection_id);
-
-        pollingTimer = setInterval(
-            () => getInspection(data.inspection_id),
-            1000
-        );
-
-    } catch (error) {
-        formMessage.textContent = error.message;
-        flightStatus.textContent = "Drone inspection could not start.";
-        document.getElementById("inspection-status").textContent =
-            "Request failed";
-    } finally {
-        inspectButton.disabled = false;
-        inspectButton.textContent = "Start Drone Inspection";
-    }
-}
-
-// Retrieve inspection and virtual flight progress
-async function getInspection(inspectionId) {
-    try {
-        const response = await fetch(
-            `${API_BASE}/api/inspections/${inspectionId}`
-        );
-
-        if (!response.ok) {
-            throw new Error("Could not retrieve inspection.");
-        }
-
-        const data = await response.json();
-
-        document.getElementById("inspection-status").textContent =
-            data.status;
-
-        document.getElementById("ai-status").textContent =
-            data.ai_status || "Waiting for analysis";
-
-        const capturedImage = document.getElementById("captured-plant-image");
-        if (data.image_path) {
-            capturedImage.src = data.image_path;
-            capturedImage.style.display = "block";
-        }
-
-        const stages = {
-            DRONE_READY: "Drone ready at base",
-            TAKING_OFF: "Drone taking off",
-            TRAVELING_TO_ZONE: "Drone traveling to selected zone",
-            CAPTURING_IMAGE: "Drone capturing plant image",
-            RETURNING_TO_BASE: "Drone returning to base",
-            ANALYZING_IMAGE: "Drone returned. AI analyzing captured image",
-            COMPLETED: "Inspection completed successfully",
-            FAILED: "Drone inspection failed"
-        };
-
-        document.getElementById("drone-flight-status").textContent =
-            stages[data.flight_status] || "Preparing virtual drone...";
-
-        document.getElementById("drone-flight-progress").textContent =
-            `Flight progress: ${data.flight_progress || 0}%`;
-
-        const detectionsElement =
-            document.getElementById("detections");
-
-        detectionsElement.innerHTML = "";
-
-        if (data.detections && data.detections.length > 0) {
-            data.detections.forEach((detection) => {
-                const item = document.createElement("p");
-                item.textContent =
-                    `${detection.label || detection.class} ? ${(detection.confidence * 100).toFixed(1)}% confidence`;
-                detectionsElement.appendChild(item);
-            });
-        } else {
-            detectionsElement.textContent =
-                data.status === "AI_UNAVAILABLE"
-                    ? "No predictions available because the AI model is not configured."
-                    : "No detections returned yet.";
-        }
-
-        const recommendationsElement =
-            document.getElementById("recommendations");
-
-        recommendationsElement.innerHTML = "";
-
-        if (data.recommendations && data.recommendations.length > 0) {
-            data.recommendations.forEach((recommendation) => {
-                const item = document.createElement("li");
-                item.textContent = recommendation;
-                recommendationsElement.appendChild(item);
-            });
-        }
-
-        if (["COMPLETED", "FAILED"].includes(data.status)) {
-            clearInterval(pollingTimer);
-        }
-
-    } catch (error) {
-        formMessage.textContent = error.message;
-        clearInterval(pollingTimer);
-    }
-}
-
-// Event listeners
-inspectButton.addEventListener("click", startInspection);
-
-// Initialize dashboard
-checkAPI();
-
-// GREEN GUARDIAN BACKEND INTEGRATION
-const SENSOR_API_BASE = "";
-
-async function loadSensorDashboard() {
-    const sensorSection = document.getElementById("sensors");
-    const alertSection = document.getElementById("alerts");
-
-    if (!sensorSection || !alertSection) return;
-
-    let sensorDisplay = document.getElementById("backend-sensor-data");
-    let alertDisplay = document.getElementById("backend-alert-data");
-
-    if (!sensorDisplay) {
-        sensorDisplay = document.createElement("div");
-        sensorDisplay.id = "backend-sensor-data";
-        sensorSection.appendChild(sensorDisplay);
-    }
-
-    if (!alertDisplay) {
-        alertDisplay = document.createElement("div");
-        alertDisplay.id = "backend-alert-data";
-        alertSection.appendChild(alertDisplay);
-    }
-
-    try {
-        const [zonesResponse, alertsResponse] = await Promise.all([
-            fetch(`${SENSOR_API_BASE}/api/zones`),
-            fetch(`${SENSOR_API_BASE}/api/alerts`)
-        ]);
-
-        if (!zonesResponse.ok || !alertsResponse.ok) {
-            throw new Error("Backend request failed");
-        }
-
-        const zones = await zonesResponse.json();
-        const alerts = await alertsResponse.json();
-
-        document.getElementById("sensor-summary").textContent =
-            `${zones.filter(z => z.sensor_id).length} zones reporting`;
-
-        document.getElementById("alert-summary").textContent =
-            `${alerts.filter(a => a.status === "OPEN").length} open alerts`;
-
-        sensorDisplay.innerHTML = "<h3>Live Zone Monitoring</h3>";
-
-        zones.forEach(zone => {
-            const card = document.createElement("div");
-            card.style.cssText =
-                "padding:12px;margin:10px 0;border:1px solid #888;border-radius:8px";
-
-            const heading = document.createElement("h3");
-            heading.textContent =
-                `${zone.zone_id}`;
-
-            card.appendChild(heading);
-
-              const status = document.createElement("span");
-              status.textContent = zone.severity;
-              status.style.cssText = `
-                  display:inline-block;
-                  padding:5px 12px;
-                  border-radius:20px;
-                  font-weight:700;
-                  font-size:12px;
-                  color:white;
-                  background:${
-                      zone.severity === "GREEN" ? "#16a34a" :
-                      zone.severity === "YELLOW" ? "#eab308" :
-                      zone.severity === "RED" ? "#dc2626" : "#64748b"
-                  };
-              `;
-              card.appendChild(status);
-
-            if (zone.sensor_id) {
-                const details = document.createElement("p");
-                details.textContent =
-                    `Temperature: ${zone.temperature}° | Humidity: ${zone.humidity}% | Soil: ${zone.soil_moisture}% | Leaf wetness: ${zone.leaf_wetness}% | CO2: ${zone.co2} | Issues: ${zone.issue_count}`;
-                card.appendChild(details);
-            } else {
-                const message = document.createElement("p");
-                message.textContent = "Waiting for sensor readings";
-                card.appendChild(message);
-            }
-
-            sensorDisplay.appendChild(card);
-        });
-
-        alertDisplay.innerHTML = "<h3>Backend Alerts</h3>";
-
-        if (alerts.length === 0) {
-            alertDisplay.textContent = "No alerts reported.";
-        } else {
-            alerts.forEach(alert => {
-                const item = document.createElement("p");
-                item.style.cssText =
-                    "padding:10px;margin:8px 0;border-bottom:1px solid #888";
-                item.textContent =
-                    `${alert.zone_id} | ${alert.parameter} | ${alert.condition} | ${alert.value} | ${alert.status}`;
-                alertDisplay.appendChild(item);
-            });
-        }
-
-    } catch (error) {
-        sensorDisplay.textContent =
-            "Could not load sensor data. Check backend connection and CORS.";
-        alertDisplay.textContent =
-            "Could not load alerts from backend.";
-    }
-}
-
-loadSensorDashboard();
-setInterval(loadSensorDashboard, 5000);
-
-
-
+(() => {
+'use strict';
+const $=id=>document.getElementById(id), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pages=[['overview','Overview','Your greenhouse at a glance','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],['readings','Zone Readings','Monitor environmental conditions in each zone','M3 12h4l3-7 4 14 3-7h4'],['drone','Drone Management','Dispatch a virtual drone for plant inspection','M2 8h20M6 8v5m12-5v5M8 13h8l2 5H6z'],['alerts','Alerts','Review environmental problems and recovery','M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 21h4'],['ai','AI Inspection Results','Review captured images, findings and recommendations','M3 3h18v18H3z M3 17l6-6 4 4 3-3 5 5'],['controls','Environmental Controls','Request simulated adjustments to restore normal conditions','M4 7h16M4 17h16M8 4v6m8 4v6'],['history','History & Reports','Explore past readings and inspection records','M3 3v18h18M7 15l4-6 4 3 5-7'],['settings','Settings','Manage your account','M12 3v3m0 12v3M3 12h3m12 0h3M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10']];
+const rules=[['temperature','Temperature','°C','18–30'],['humidity','Humidity','%','40–80'],['soil_moisture','Soil moisture','%','30–70'],['leaf_wetness','Leaf wetness',' / 100','5–35'],['co2','CO₂',' ppm','400–1200']];
+const ids=['ZONE_A','ZONE_B','ZONE_C'];const zoneName=z=>ids.includes(z)?'Zone '+z.slice(-1):'Unknown zone';const label=k=>rules.find(r=>r[0]===k)?.[1]||'Environmental condition';
+const status={GREEN:'Stable',YELLOW:'Warning',RED:'Critical',UNKNOWN:'Waiting for readings',OPEN:'Open',ACKNOWLEDGED:'Acknowledged',VERIFYING:'Checking recovery',RESOLVED:'Resolved',REQUESTED:'Preparing',PROCESSING:'Inspection in progress',COMPLETED:'Completed',FAILED:'Unable to complete',DRONE_READY:'Preparing drone',TAKING_OFF:'Taking off',TRAVELING_TO_ZONE:'Traveling to zone',CAPTURING_IMAGE:'Capturing plant image',RETURNING_TO_BASE:'Returning to base',ANALYZING_IMAGE:'Analyzing plant image'};
+const pill=s=>`<span class="pill ${E(Object.hasOwn(status,s)?s:'UNKNOWN')}">${E(status[s]||'Unavailable')}</span>`;
+let page='overview',zone='ZONE_A',droneZone='ZONE_C',historyZone='ZONE_A',metric='temperature',selectedInspection='',zones=[],alerts=[],inspections=[],history=[],user=null,busy=false,polling=false,lastUpdate=null,historyKey='',notice='',sessionExpired=false;
+const active=()=>alerts.filter(a=>a.status!=='RESOLVED');const running=()=>inspections.find(i=>['REQUESTED','PROCESSING'].includes(i.status));const sorted=arr=>[...arr].sort((a,b)=>Date.parse(b.created_at||b.timestamp||0)-Date.parse(a.created_at||a.timestamp||0));const list=v=>Array.isArray(v)?v:Array.isArray(v?.value)?v.value:[];
+function time(v){const d=new Date(v);return v&&!isNaN(d)?d.toLocaleString():'—';}function reading(v,u){return typeof v==='number'&&Number.isFinite(v)?`${v.toFixed(u===' ppm'?0:1)}${u}`:'—';}function freshness(z){return !z.timestamp||Date.now()-Date.parse(z.timestamp)>30000?'UNKNOWN':z.severity;}
+function notify(t){notice=t;$('notice').hidden=!t;$('notice').textContent=t;}
+async function request(path,options){const r=await GGAuth.api(path,options);if(r.status===401){sessionExpired=true;location.replace('/login.html');throw Error('Session expired');}if(!r.ok)throw Error(r.status===503?'Service temporarily unavailable. Please try again.':'Unable to complete the request. Please try again.');return r.json();}
+function nav(){ $('nav').innerHTML=pages.map(([id,name,,path])=>`<button data-page="${id}" class="${id===page?'active':''}" ${id===page?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>${name}</button>`).join('')+'<button data-action="logout">↪　Logout</button>';}
+function go(p){if(!pages.some(x=>x[0]===p))return;page=p;nav();if(innerWidth<=720){$('app').classList.add('collapsed');$('menu').setAttribute('aria-expanded','false');}render();if(page==='history')loadHistory();window.scrollTo(0,0);}
+function zoneTabs(type,selected){return `<div class="tabs">${ids.map(z=>`<button data-action="${type}" data-zone="${z}" class="${z===selected?'active':''}">${zoneName(z)}</button>`).join('')}</div>`;}
+function zoneCard(z){const sev=freshness(z);return `<article class="card zone-card ${E(sev)}"><div class="row"><h3>${zoneName(z.zone_id)}</h3>${pill(sev)}</div><div class="reading-grid">${rules.map(([k,n,u])=>`<div class="reading-tile ${z.issues?.some(i=>i.parameter===k)?'abnormal':''}"><small>${n}</small><strong>${reading(z[k],u)}</strong></div>`).join('')}</div><p class="zone-note">${sev==='UNKNOWN'?'Waiting for current sensor readings.':z.issue_count?`${z.issue_count} environmental issue${z.issue_count===1?'':'s'} require attention.`:'No action required.'}</p><button class="secondary" data-action="view-zone" data-zone="${E(z.zone_id)}">View details</button></article>`;}
+function alertRow(a,actions=true){const message=`${label(a.parameter)} is ${a.condition==='LOW'?'below':'above'} the normal range.`;return `<div class="alert"><div class="row"><strong>${zoneName(a.zone_id)} · ${E(label(a.parameter))}</strong>${pill(a.status)}</div><p>${E(a.status==='RESOLVED'?'Environmental condition restored.':a.status==='VERIFYING'?'Checking whether conditions have improved.':message)}</p><div class="small">${time(a.updated_at||a.created_at)}${a.status==='VERIFYING'?` · ${Number(a.normal_readings)||0}/3 normal readings`:''}</div>${actions&&a.status!=='RESOLVED'?`<div class="actions" style="margin-top:10px">${a.status==='OPEN'?`<button class="secondary" data-action="acknowledge" data-id="${E(a.id)}" ${busy?'disabled':''}>Acknowledge</button>`:''}${['OPEN','ACKNOWLEDGED'].includes(a.status)?`<button data-action="correct" data-id="${E(a.id)}" ${busy?'disabled':''}>Apply corrective action</button>`:''}</div>`:''}</div>`;}
+const empty=t=>`<div class="empty">${E(t)}</div>`;
+function overview(){return `<div class="grid stats">${[['Zones monitored',zones.filter(z=>freshness(z)!=='UNKNOWN').length,'of 3 greenhouse zones'],['Active alerts',active().length,'Environmental conditions'],['Drone status',running()?'In flight':'Ready','Virtual plant inspection']].map(([n,v,d])=>`<div class="card"><p>${n}</p><div class="metric">${v}</div><div class="small">${d}</div></div>`).join('')}</div><section class="section"><h2>Greenhouse zones</h2><div class="grid">${ids.map(id=>zoneCard(zones.find(z=>z.zone_id===id)||{zone_id:id,severity:'UNKNOWN'})).join('')}</div></section><section class="card section"><div class="row"><h2>Recent alerts</h2><button class="secondary" data-page="alerts">View all alerts</button></div>${sorted(active()).slice(0,4).map(a=>alertRow(a,false)).join('')||empty('No active environmental alerts.')}</section>`;}
+function readings(){const z=zones.find(z=>z.zone_id===zone)||{zone_id:zone};return zoneTabs('zone',zone)+`<div class="card"><div class="row"><h2>${zoneName(zone)}</h2>${pill(freshness(z))}</div>${rules.map(([k,n,u,range])=>`<div class="reading"><div><strong>${n}</strong><p class="small">Normal range: ${range}${u}</p></div><strong>${reading(z[k],u)}</strong></div>`).join('')}<p class="small">Last reading: ${time(z.timestamp)}</p></div><div class="card"><h2>Environmental conditions</h2>${freshness(z)==='UNKNOWN'?empty('Waiting for current sensor readings.'):z.issues?.length?z.issues.map(i=>`<p>${E(label(i.parameter))} is ${i.condition==='LOW'?'too low':'too high'}.</p>`).join(''):empty('Conditions stable. No action required.')}</div>`;}
+function image(i){const path=String(i?.image_path||'');return /^\/dataset\/[\w./% ()-]+\.(jpg|jpeg|png)$/i.test(path)&&!path.includes('..')?`<img class="inspection-image" src="${E(path)}" alt="Plant image from virtual drone">`:'';}
+function report(i){if(!i)return empty('No inspection results yet.');const available=i.status==='COMPLETED'&&!/UNAVAILABLE|NOT_INSTALLED|NOT_FOUND|FAILED|ERROR|MOCK/i.test(String(i.ai_status||''));return `<div class="row"><h3>${zoneName(i.zone_id)}</h3>${pill(i.status)}</div><p class="small">${time(i.completed_at||i.created_at)}</p>${image(i)}${i.status==='COMPLETED'?available?`<h3>Plant findings</h3>${list(i.detections).map(d=>`<div class="reading"><strong>${E(String(d.label||d.class||'Plant condition').replace(/_/g,' '))}</strong><span>${Number.isFinite(d.confidence)?`${Math.round(d.confidence*100)}% confidence`:''}</span></div>`).join('')||'<p>No plant condition detected. This does not guarantee plant health.</p>'}<h3>Recommendations</h3><ul class="list">${list(i.recommendations).map(r=>`<li>${E(r)}</li>`).join('')}</ul>`:'<p>Plant analysis temporarily unavailable. Please try another inspection later.</p>':i.status==='FAILED'?'<p>The inspection could not be completed. Please try again.</p>':'<p>Inspection is in progress.</p>'}<p class="small">Virtual drone uses prepared plant images; findings are not a live field diagnosis.</p>`;}
+function drone(){const i=running()||sorted(inspections)[0];const progress=Math.max(0,Math.min(100,Number(i?.flight_progress)||0));return `<div class="grid two"><div class="card"><h2>Start new inspection</h2><p>Select a greenhouse zone for the virtual drone.</p><label for="drone-zone">Greenhouse zone</label><select id="drone-zone" ${busy||running()?'disabled':''}>${ids.map(z=>`<option value="${z}" ${droneZone===z?'selected':''}>${zoneName(z)}</option>`).join('')}</select><div style="margin-top:18px"><button data-action="inspect" ${busy||running()?'disabled':''}>${running()?'Inspection in progress':'Activate drone'}</button></div></div><div class="card"><h2>Flight status</h2><div class="row"><strong>${E(i?status[i.flight_status]||status[i.status]||'Preparing':'Ready at base')}</strong><span>${progress}%</span></div><div class="progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><div style="width:${progress}%"></div></div>${i?`<p>${zoneName(i.zone_id)}</p>${image(i)}`:''}<button class="secondary" data-page="ai">View inspection results</button></div></div>`;}
+function ai(){const completed=sorted(inspections),i=completed.find(x=>x.id===selectedInspection)||completed[0];return `<div class="card"><h2>Inspection results</h2>${completed.length?`<label for="inspection-select">Select inspection</label><select id="inspection-select">${completed.map(x=>`<option value="${E(x.id)}" ${i?.id===x.id?'selected':''}>${zoneName(x.zone_id)} · ${time(x.created_at)}</option>`).join('')}</select><div style="margin-top:20px">${report(i)}</div>`:empty('Activate the virtual drone to inspect a plant.')}</div>`;}
+function controls(){return `<div class="card"><h2>Environmental corrective actions</h2><p>Adjust simulated environmental conditions. Recovery is confirmed after three normal readings.</p>${active().map(a=>alertRow(a)).join('')||empty('No corrective actions required.')}</div>`;}
+function chart(){const rule=rules.find(r=>r[0]===metric),data=[...history].filter(r=>Number.isFinite(r[metric])).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));if(data.length<2)return empty('Waiting for more historical readings.');const vals=data.map(d=>d[metric]),lo=Math.min(...vals),hi=Math.max(...vals),range=Math.max(hi-lo,.5),min=lo-range*.1,max=hi+range*.1,points=vals.map((v,i)=>`${55+i*665/(vals.length-1)},${20+(max-v)*190/(max-min)}`).join(' ');return `<svg class="chart" viewBox="0 0 750 250" role="img" aria-label="Historical ${E(rule[1])} readings">${[0,1,2,3,4].map(j=>`<line x1="55" x2="720" y1="${20+j*47.5}" y2="${20+j*47.5}"/><text x="48" y="${24+j*47.5}" text-anchor="end">${(max-j*(max-min)/4).toFixed(1)}</text>`).join('')}<polyline points="${points}"/><text x="55" y="235">${E(new Date(data[0].timestamp).toLocaleTimeString())}</text><text x="720" y="235" text-anchor="end">${E(new Date(data.at(-1).timestamp).toLocaleTimeString())}</text></svg><p class="small">${data.length} readings · ${rule[1]} (${rule[2].trim()})</p>`;}
+function historyPage(){return `<div class="card"><h2>Environmental history</h2>${zoneTabs('history-zone',historyZone)}<label for="metric">Measurement</label><select id="metric">${rules.map(([k,n])=>`<option value="${k}" ${metric===k?'selected':''}>${n}</option>`).join('')}</select><div style="margin-top:20px">${chart()}</div></div><div class="card"><h2>Alert history</h2>${sorted(alerts).map(a=>alertRow(a,false)).join('')||empty('No alert history yet.')}</div><div class="card"><h2>Inspection history</h2>${sorted(inspections).map(i=>`<div class="reading"><div><strong>${zoneName(i.zone_id)}</strong><p class="small">${time(i.created_at)}</p></div><button class="secondary" data-action="report" data-id="${E(i.id)}">View report</button></div>`).join('')||empty('No inspections yet.')}</div>`;}
+function settings(){return `<div class="card"><h2>Your account</h2><div class="reading"><span>Full name</span><strong>${E(user?.user_metadata?.full_name||'Farmer')}</strong></div><div class="reading"><span>Email address</span><strong>${E(user?.email||'—')}</strong></div><div class="reading"><span>Greenhouse</span><strong>Greenhouse 01</strong></div><button data-action="logout" style="margin-top:20px">Sign out</button></div>`;}
+function render(){const p=pages.find(x=>x[0]===page);$('title').textContent=p[1];$('subtitle').textContent=p[2];$('badge').textContent=active().length;$('updated').textContent=lastUpdate?'Last refreshed '+lastUpdate.toLocaleTimeString():'';const fn={overview,readings,drone,alerts:()=>`<div class="card"><h2>Active alerts</h2>${sorted(active()).map(a=>alertRow(a)).join('')||empty('No active alerts.')}</div><div class="card"><h2>Resolved alerts</h2>${sorted(alerts.filter(a=>a.status==='RESOLVED')).map(a=>alertRow(a,false)).join('')||empty('No resolved alerts yet.')}</div>`,ai,controls,history:historyPage,settings}[page];$('content').innerHTML=fn();}
+async function loadHistory(){const key=historyZone;try{const data=list(await request(`/api/zones/${key}/history?limit=100`));if(key===historyZone){history=data;historyKey=key;if(page==='history')render();}}catch(e){if(!sessionExpired)notify(e.message);}}
+async function refresh(){if(polling||busy||sessionExpired)return;polling=true;try{const [z,a,i]=await Promise.all(['/api/zones','/api/alerts','/api/inspections'].map(p=>request(p)));zones=list(z);alerts=list(a);inspections=list(i);lastUpdate=new Date();notify('');render();if(page==='history')await loadHistory();}catch(e){if(!sessionExpired)notify('Unable to refresh live information. Last available readings are shown.');}finally{polling=false;}}
+async function action(b){const act=b.dataset.action;if(act==='logout'){try{await GGAuth.logout();}catch(e){notify('Unable to sign out. Please try again.');}return;}if(act==='view-zone'){zone=b.dataset.zone;go('readings');return;}if(act==='zone'){zone=b.dataset.zone;render();return;}if(act==='history-zone'){historyZone=b.dataset.zone;history=[];render();loadHistory();return;}if(act==='report'){selectedInspection=b.dataset.id;go('ai');return;}if(busy)return;busy=true;render();try{if(act==='inspect'){const i=await request(`/api/zones/${droneZone}/inspect`,{method:'POST'});selectedInspection=i.id||i.inspection_id;inspections=[i,...inspections.filter(x=>x.id!==i.id)];}else if(['acknowledge','correct'].includes(act)){const a=await request(`/api/alerts/${encodeURIComponent(b.dataset.id)}/${act}`,{method:'POST'});alerts=alerts.map(x=>x.id===a.id?a:x);}notify('');}catch(e){if(!sessionExpired)notify(e.message);}finally{busy=false;render();await refresh();}}
+$('app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.dataset.page)go(b.dataset.page);else if(b.dataset.action)action(b);});$('content').addEventListener('change',e=>{if(e.target.id==='drone-zone')droneZone=e.target.value;if(e.target.id==='inspection-select'){selectedInspection=e.target.value;render();}if(e.target.id==='metric'){metric=e.target.value;render();}});$('menu').onclick=()=>{const collapsed=$('app').classList.toggle('collapsed');$('menu').setAttribute('aria-expanded',String(!collapsed));};$('bell').onclick=()=>go('alerts');$('profile').onclick=()=>go('settings');$('logout').onclick=()=>action({dataset:{action:'logout'}});
+(async()=>{try{const s=await GGAuth.session();if(!s){location.replace('/login.html');return;}user=s.user;const z=await request('/api/zones');zones=list(z);$('profile').textContent=String(user?.user_metadata?.full_name||'Farmer').slice(0,30);$('loading').hidden=true;$('app').hidden=false;if(innerWidth<=720){$('app').classList.add('collapsed');$('menu').setAttribute('aria-expanded','false');}nav();render();await refresh();setInterval(refresh,2500);}catch(e){if(!sessionExpired){$('loading').textContent='Unable to open your greenhouse. ';const b=document.createElement('button');b.textContent='Return to sign in';b.onclick=()=>location.replace('/login.html');$('loading').appendChild(b);}}})();
+})();
